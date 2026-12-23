@@ -133,16 +133,6 @@
         }
       }
     },
-    "%lld closed": {
-      "localizations": {
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld fechadas"
-          }
-        }
-      }
-    },
     "%lld closed reports": {
       "localizations": {
         "en": {
@@ -183,7 +173,7 @@
         }
       }
     },
-    "%lld closed reports within %lld m": {
+    "%lld closed reports within about %lld m": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -199,13 +189,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg closed report within %2$lld m"
+                      "value": "%arg closed report within about %2$lld m"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg closed reports within %2$lld m"
+                      "value": "%arg closed reports within about %2$lld m"
                     }
                   }
                 }
@@ -227,13 +217,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg ocorrência fechada a menos de %2$lld m"
+                      "value": "%arg ocorrência fechada num raio de cerca de %2$lld m"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg ocorrências fechadas a menos de %2$lld m"
+                      "value": "%arg ocorrências fechadas num raio de cerca de %2$lld m"
                     }
                   }
                 }
@@ -243,7 +233,7 @@
         }
       }
     },
-    "%lld closed reports within %lld m, filed in %@": {
+    "%lld closed reports within about %lld m, filed in %@": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -259,13 +249,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg closed report within %2$lld m, filed in %3$@"
+                      "value": "%arg closed report within about %2$lld m, filed in %3$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg closed reports within %2$lld m, filed in %3$@"
+                      "value": "%arg closed reports within about %2$lld m, filed in %3$@"
                     }
                   }
                 }
@@ -287,13 +277,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg ocorrência fechada a menos de %2$lld m, registada em %3$@"
+                      "value": "%arg ocorrência fechada num raio de cerca de %2$lld m, registada em %3$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg ocorrências fechadas a menos de %2$lld m, registadas em %3$@"
+                      "value": "%arg ocorrências fechadas num raio de cerca de %2$lld m, registadas em %3$@"
                     }
                   }
                 }
@@ -303,7 +293,7 @@
         }
       }
     },
-    "%lld closed reports within %lld m, filed since %@": {
+    "%lld closed reports within about %lld m, filed since %@": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -319,13 +309,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg closed report within %2$lld m, filed since %3$@"
+                      "value": "%arg closed report within about %2$lld m, filed since %3$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg closed reports within %2$lld m, filed since %3$@"
+                      "value": "%arg closed reports within about %2$lld m, filed since %3$@"
                     }
                   }
                 }
@@ -347,13 +337,13 @@
                   "one": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg ocorrência fechada a menos de %2$lld m, registada desde %3$@"
+                      "value": "%arg ocorrência fechada num raio de cerca de %2$lld m, registada desde %3$@"
                     }
                   },
                   "other": {
                     "stringUnit": {
                       "state": "translated",
-                      "value": "%arg ocorrências fechadas a menos de %2$lld m, registadas desde %3$@"
+                      "value": "%arg ocorrências fechadas num raio de cerca de %2$lld m, registadas desde %3$@"
                     }
                   }
                 }
@@ -912,6 +902,26 @@
         }
       }
     },
+    "Closed reports are looked up closer in than the %lld m circle on the map.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As ocorrências fechadas são procuradas numa área menor do que o círculo de %lld m no mapa."
+          }
+        }
+      }
+    },
+    "Closed reports not checked": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocorrências fechadas não verificadas"
+          }
+        }
+      }
+    },
     "Context for this spot": {
       "localizations": {
         "pt-PT": {
@@ -1292,6 +1302,16 @@
         }
       }
     },
+    "From %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De %@"
+          }
+        }
+      }
+    },
     "Full resolution · %@": {
       "extractionState": "stale",
       "localizations": {
@@ -1383,12 +1403,32 @@
         }
       }
     },
+    "Look up closed reports": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver ocorrências fechadas"
+          }
+        }
+      }
+    },
     "Looking for photographs…": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "À procura de fotografias…"
+          }
+        }
+      }
+    },
+    "Looking up closed reports": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A procurar ocorrências fechadas"
           }
         }
       }
@@ -1476,12 +1516,82 @@
         }
       }
     },
+    "No closed reports under this type within about %lld m.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma ocorrência fechada deste tipo num raio de cerca de %lld m."
+          }
+        }
+      }
+    },
     "No location yet": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "Ainda sem localização"
+          }
+        }
+      }
+    },
+    "No open report of *%@* within %lld m — but %lld other reports nearby are hidden by this filter.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No open report of *%1$@* within %2$lld m — but %#@others@"
+          },
+          "substitutions": {
+            "others": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg other report nearby is hidden by this filter."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg other reports nearby are hidden by this filter."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma ocorrência aberta de *%1$@* a menos de %2$lld m — mas %#@others@"
+          },
+          "substitutions": {
+            "others": {
+              "argNum": 3,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg outra ocorrência próxima está escondida por este filtro."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg outras ocorrências próximas estão escondidas por este filtro."
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1522,66 +1632,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta ocorrência não tem fotografia."
-          }
-        }
-      }
-    },
-    "No report of *%@* within %lld m — but %lld other reports nearby are hidden by this filter.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No report of *%1$@* within %2$lld m — but %#@others@"
-          },
-          "substitutions": {
-            "others": {
-              "argNum": 3,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg other report nearby is hidden by this filter."
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg other reports nearby are hidden by this filter."
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nenhuma ocorrência de *%1$@* a menos de %2$lld m — mas %#@others@"
-          },
-          "substitutions": {
-            "others": {
-              "argNum": 3,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg outra ocorrência próxima está escondida por este filtro."
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg outras ocorrências próximas estão escondidas por este filtro."
-                    }
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -1666,22 +1716,12 @@
         }
       }
     },
-    "Nothing open *under %@* here": {
+    "Nothing open under this type here": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nada aberto *em %@* aqui"
-          }
-        }
-      }
-    },
-    "Nothing open *within %lld m* here": {
-      "localizations": {
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nada aberto *a menos de %lld m* daqui"
+            "value": "Nada aberto deste tipo aqui"
           }
         }
       }
@@ -1702,16 +1742,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nada impede o registo"
-          }
-        }
-      }
-    },
-    "Nothing under this type here": {
-      "localizations": {
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nada deste tipo aqui"
           }
         }
       }
@@ -2309,6 +2339,16 @@
         }
       }
     },
+    "The council's server gave no usable answer, so there may be closed reports here that are not shown. %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O servidor da câmara não deu uma resposta utilizável, por isso pode haver aqui ocorrências fechadas que não são mostradas. %@"
+          }
+        }
+      }
+    },
     "The model suggested report type %lld, which is not in the bundled list.": {
       "localizations": {
         "pt-PT": {
@@ -2435,6 +2475,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tipo"
+          }
+        }
+      }
+    },
+    "Under this type, within about %lld m": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deste tipo, num raio de cerca de %lld m"
           }
         }
       }

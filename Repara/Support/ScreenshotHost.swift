@@ -85,7 +85,9 @@
                     MyReportDetailView(report: ScreenshotMode.myReportFixture)
                 }
 
-            case "browse-empty", "browse-results", "browse-nothing", "browse-filtered":
+            case "browse-empty", "browse-results", "browse-nothing", "browse-filtered",
+                "browse-closed", "browse-closed-none", "browse-closed-checking",
+                "browse-closed-failed":
                 NavigationStack { ReportsView(initialTab: .nearby) }
 
             default:
