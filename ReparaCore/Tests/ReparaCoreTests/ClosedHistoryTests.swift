@@ -209,6 +209,22 @@ struct ClosedHistoryTests {
         #expect(answer.reports.map(\.id) == [1])
     }
 
+    @Test(
+        "every word for finished counts as closed",
+        arguments: ["Resolvido", "RESOLVIDA", "Concluído", "Encerrada", "Anulado", "Cancelada"])
+    func closedWords(estado: String) throws {
+        let answer = ClosedHistory.Answer(found: [try report(estado: estado)], tipoId: 262)
+        #expect(answer.reports.count == 1)
+    }
+
+    @Test(
+        "a status for open work, or an unknown one, is not closed",
+        arguments: ["Em curso", "Em análise", "Em execução", "Registado para Resolução", "Novo", ""])
+    func openWords(estado: String) throws {
+        let answer = ClosedHistory.Answer(found: [try report(estado: estado)], tipoId: 262)
+        #expect(answer.reports.isEmpty)
+    }
+
     @Test("the reach is the measured one, unless a report lies further out")
     func reach() throws {
         func reach(_ metres: Double...) throws -> Int {

@@ -128,9 +128,7 @@ public struct AreaOccurrence: Decodable, Sendable, Hashable, Identifiable {
     /// report as open is the safer of the two mistakes — it shows a greyed pin
     /// instead of hiding a real one.
     public var isResolved: Bool {
-        estadoId.uppercased() == "RS"
-            || estado.folding(options: .diacriticInsensitive, locale: nil)
-                .lowercased().hasPrefix("resolvid")
+        estadoId.uppercased() == "RS" || CouncilStatus.isClosed(estado)
     }
 
     /// Deliberately NOT `local` — that is the street address, present on every
