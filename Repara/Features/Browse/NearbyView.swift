@@ -25,7 +25,8 @@ import SwiftUI
 /// The three ways it can answer are kept visibly apart, because two of them
 /// used to look identical:
 ///
-/// - **Found something** — amber keyline for open, grey for closed.
+/// - **Found something** — amber keyline for open, grey for closed. Closed ones
+///   are looked up on a tap, one type at a time; see `closedSection`.
 /// - **Nothing open nearby** — a tick, with the radius *inside the sentence*, so
 ///   it reads as "checked this area" and never as "nothing is wrong anywhere".
 /// - **Could not check** — the hatch card. A failed search shows it instead of an
@@ -53,10 +54,9 @@ struct NearbyView: View {
     /// single-pin clusters lead anywhere.
     @State private var selectedPin: Int?
 
-    /// Closed reports start collapsed. They are the bulk of every answer the
-    /// portal gives — the verified capture was 89 of 89 — and a screen that
-    /// opens with eighty-nine grey rows buries the one amber row that could
-    /// change what somebody does.
+    /// Closed reports start collapsed, also once they have been asked for. The
+    /// verified capture was 89 of 89 closed, and eighty-nine grey rows bury the
+    /// one line that says what they add up to.
     @State private var showsClosed = false
 
     /// How tall the map is on the ground and in points, which together are the
@@ -99,6 +99,8 @@ struct NearbyView: View {
             selectedPin = nil
             detail = report
         }
+        // Another type or another place is another history, and it starts shut.
+        .onChange(of: browser.closedQuestion) { showsClosed = false }
         .task { await autoSearch() }
         .onChange(of: model.location.coordinate) { _, fix in
             // The fix usually lands after the map has already drawn. Follow it
@@ -341,6 +343,8 @@ struct NearbyView: View {
                 } else if showsNothingFound {
                     nothingFound
                 }
+
+                closedSection
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -355,101 +359,178 @@ struct NearbyView: View {
         .overlay { emptyState }
     }
 
-    /// Open reports first and in full; closed ones behind one row that says how
-    /// many there are.
-    ///
-    /// The portal's answer is overwhelmingly closed — the verified capture was
-    /// 89 of 89 — because `nearBy` is the history of a spot and the council
-    /// closes litter reports in days. Listing all of it at equal weight made the
-    /// screen a wall of grey with the live report somewhere inside it.
-    ///
-    /// The count still leads, because on this screen the number *is* the
-    /// finding: eighty-nine closed reports on one corner is what "this keeps
-    /// happening here" looks like in municipal data.
+    /// The open reports, in full. The area search returns nothing else, so this
+    /// says nothing about closed ones — not even that there are none.
     private var resultsList: some View {
-        let open = browser.results.filter { !$0.isResolved }
-        let closed = browser.results.filter(\.isResolved)
+        VStack(spacing: 8) {
+            Text("\(browser.results.count) open within \(browser.radiusMetres) m")
+                .font(.callout.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
 
-        return VStack(spacing: 8) {
-            summary(open: open.count, closed: closed)
+            rows(browser.results)
+        }
+    }
 
-            if !open.isEmpty {
-                CardGroup {
-                    ForEach(Array(open.enumerated()), id: \.element.id) { index, report in
-                        if index > 0 { RowDivider() }
-                        row(report)
+    private func rows(_ reports: [NearByOccurrence]) -> some View {
+        CardGroup {
+            ForEach(Array(reports.enumerated()), id: \.element.id) { index, report in
+                if index > 0 { RowDivider() }
+                row(report)
+            }
+        }
+    }
+
+    // MARK: Closed reports
+
+    /// What the council has already closed here, under the type filtered to.
+    ///
+    /// Offered rather than loaded: it is a request to the council's server, and
+    /// only the reader knows whether they want it. Without a filter there is no
+    /// offer, because that server answers about one type at a time.
+    ///
+    /// **It reaches less far than the search above it** — about 100 m against
+    /// the circle on the map — so every state names its own distance and never
+    /// borrows the circle's.
+    @ViewBuilder private var closedSection: some View {
+        if browser.closedQuestion != nil {
+            switch browser.closedState {
+            case .notAsked: closedOffer
+            case .asking: closedPending
+            case .failed(let error): closedUnverified(error)
+            case .answered(let answer): closedAnswer(answer)
+            }
+        }
+    }
+
+    private var closedOffer: some View {
+        CardGroup {
+            Button {
+                askForClosed()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Look up closed reports")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Repara.ink)
+                        Text(closedScope)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var closedPending: some View {
+        CautionCard(
+            .pending,
+            title: Text("Looking up closed reports"),
+            message: Text(closedScope),
+            systemImage: "clock"
+        ) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for the council's server")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func closedUnverified(_ error: any Error) -> some View {
+        CautionCard(
+            .unverified,
+            title: Text("Closed reports not checked"),
+            message: Text(
+                """
+                The council's server gave no usable answer, so there may be closed reports here \
+                that are not shown. \(NearbyBrowser.describe(error))
+                """),
+            systemImage: "wifi.exclamationmark"
+        ) {
+            Button {
+                askForClosed()
+            } label: {
+                Label("Check again", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Repara.onInk)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Repara.unknownInk, in: .capsule)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        }
+    }
+
+    /// The count leads, because here the number *is* the finding: eighty-nine
+    /// closed reports on one corner is what "this keeps happening here" looks
+    /// like in municipal data.
+    ///
+    /// No tick when there are none. The one tick on this screen belongs to the
+    /// open reports, and nothing having been closed here is not good news.
+    private func closedAnswer(_ answer: ClosedHistory.Answer) -> some View {
+        VStack(spacing: 8) {
+            Group {
+                if answer.reports.isEmpty {
+                    Text("No closed reports under this type within about \(answer.reachMetres) m.")
+                } else {
+                    Text(closedLine(answer))
                 }
             }
+            .font(.callout.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+            .padding(.top, 8)
 
-            if !closed.isEmpty {
+            if !answer.reports.isEmpty {
                 CardGroup {
                     DisclosureRow(
                         systemImage: "clock.arrow.circlepath",
                         // Pluralised in the catalogue, not by concatenating an
                         // "s" — Portuguese agrees the noun, not a suffix.
-                        title: Text("\(closed.count) closed reports"),
-                        subtitle: Text(closedSubtitle(closed)),
+                        title: Text("\(answer.reports.count) closed reports"),
+                        subtitle: Text(closedSubtitle(answer.reports)),
                         isExpanded: $showsClosed
                     ) {
-                        ForEach(closed) { report in
+                        ForEach(answer.reports) { report in
                             RowDivider()
                             row(report)
                         }
                     }
                 }
             }
+
+            if answer.reachMetres < browser.radiusMetres {
+                Text(
+                    "Closed reports are looked up closer in than the \(browser.radiusMetres) m circle on the map."
+                )
+                .reparaFootnote()
+            }
         }
     }
 
-    /// What was found, in one or two lines, before any row is read.
-    ///
-    /// The zero-open case still carries the trap it always did, for a different
-    /// reason. It is no longer "we only asked about 1 of 127 types" — the answer
-    /// covers all of them — but it *is* still bounded by a radius, and by
-    /// whatever filter is on. So the boundary goes **inside the sentence**, and
-    /// there is nothing green on it: this is a statement about a circle, not a
-    /// verdict on a street.
-    @ViewBuilder private func summary(open: Int, closed: [NearByOccurrence]) -> some View {
-        if open == 0 {
-            VStack(alignment: .leading, spacing: 3) {
-                // One whole sentence per branch, rather than a scope phrase
-                // spliced into the middle of a shared one. The emphasis still
-                // puts the boundary inside the claim — that is the point of the
-                // sentence — but "under X" and "within N m" do not land in the
-                // same position in every language, so each has to be a sentence
-                // a translator can move words around in.
-                Group {
-                    if let type = browser.typeFilter {
-                        Text(
-                            "Nothing open *under \(type.localizedDescricao(in: locale).lowercased())* here"
-                        )
-                    } else {
-                        Text("Nothing open *within \(browser.radiusMetres) m* here")
-                    }
-                }
-                .font(.title3.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
+    private var closedScope: String {
+        String(
+            localized: "Under this type, within about \(Int(Geo.nearByRadiusMetres)) m",
+            bundle: locale.bundle, locale: locale)
+    }
 
-                Text(closedLine(closed))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-            .padding(.bottom, 2)
-        } else {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(open) open within \(browser.radiusMetres) m")
-                    .font(.callout.weight(.semibold))
-                Spacer()
-                Text("\(closed.count) closed")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 4)
-        }
+    private func askForClosed() {
+        Task { await browser.askForClosed() }
     }
 
     /// Five closed reports on one corner is a coincidence; eighty-nine is a fact
@@ -460,9 +541,11 @@ struct NearbyView: View {
     /// The years come off the report numbers and can be absent (see
     /// `NearByOccurrence.filedYear`), so every clause here is optional and the
     /// sentence still reads without any of them.
-    private func closedLine(_ closed: [NearByOccurrence]) -> String {
+    private func closedLine(_ answer: ClosedHistory.Answer) -> String {
+        let closed = answer.reports
         let count = closed.count
-        let radius = browser.radiusMetres
+        // The reach of this answer, not the radius of the circle on the map.
+        let radius = answer.reachMetres
         // `String(_:)`, not interpolated as an `Int`: a localised integer takes a
         // grouping separator, and pt-PT would have printed the year 2021 as
         // "2 021".
@@ -475,15 +558,15 @@ struct NearbyView: View {
         switch (closed.filedYears, from) {
         case let (.some(years), .some(from)) where years.lowerBound == years.upperBound:
             line = String(
-                localized: "\(count) closed reports within \(radius) m, filed in \(from)",
+                localized: "\(count) closed reports within about \(radius) m, filed in \(from)",
                 bundle: locale.bundle, locale: locale)
         case let (.some, .some(from)):
             line = String(
-                localized: "\(count) closed reports within \(radius) m, filed since \(from)",
+                localized: "\(count) closed reports within about \(radius) m, filed since \(from)",
                 bundle: locale.bundle, locale: locale)
         default:
             line = String(
-                localized: "\(count) closed reports within \(radius) m",
+                localized: "\(count) closed reports within about \(radius) m",
                 bundle: locale.bundle, locale: locale)
         }
 
@@ -529,7 +612,9 @@ struct NearbyView: View {
             years.lowerBound == years.upperBound
             ? String(years.lowerBound)
             : "\(String(years.lowerBound))–\(String(years.upperBound))"
-        return String(localized: "Filed \(span)", bundle: locale.bundle, locale: locale)
+        // "From", not "Filed": the shared "Filed 2021" is about one report, and in
+        // Portuguese its participle is singular.
+        return String(localized: "From \(span)", bundle: locale.bundle, locale: locale)
     }
 
     /// Amber keyline for open, grey for closed, and the closed ones sit on a
@@ -627,7 +712,8 @@ struct NearbyView: View {
                     .font(.system(size: 40, weight: .light))
                     .foregroundStyle(.secondary)
 
-                Text("Nothing under this type here")
+                // "Open", because closed ones may well turn up underneath.
+                Text("Nothing open under this type here")
                     .font(.title3.bold())
                     .multilineTextAlignment(.center)
                     .padding(.top, 14)
@@ -637,7 +723,7 @@ struct NearbyView: View {
                 // Portuguese needs a different verb agreement, not a suffix.
                 Text(
                     """
-                    No report of *\(type.localizedDescricao(in: locale).lowercased())* within \
+                    No open report of *\(type.localizedDescricao(in: locale).lowercased())* within \
                     \(browser.radiusMetres) m — but \(browser.found.count) other reports nearby \
                     are hidden by this filter.
                     """

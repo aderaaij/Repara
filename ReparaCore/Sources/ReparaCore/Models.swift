@@ -291,10 +291,8 @@ public struct NearByOccurrence: Decodable, Sendable, Hashable, Identifiable {
     ///
     /// Matches on the *wording* because the two APIs disagree on everything
     /// else: `getGeoAttributes` sends `naminharua_estado`, the app API sends
-    /// `est`, and both spell a finished report "Resolvida".
-    public var isResolved: Bool {
-        estado.range(of: "resolvid", options: .caseInsensitive) != nil
-    }
+    /// `est`. See `CouncilStatus`.
+    public var isResolved: Bool { CouncilStatus.isClosed(estado) }
 
     /// The year the report was filed, read off the end of its number.
     ///
@@ -555,12 +553,8 @@ public struct MyOccurrence: Decodable, Sendable, Hashable, Identifiable {
     ///
     /// The same wording match `NearByOccurrence.isResolved` makes, and for the
     /// same reason: the endpoints disagree on the field name and agree on the
-    /// vocabulary. Note it is narrower than the app's `statusReadsAsOpen`, which
-    /// also treats "Concluído" and "Anulado" as finished for the purpose of
-    /// picking a colour.
-    public var isResolved: Bool {
-        estado.range(of: "resolvid", options: .caseInsensitive) != nil
-    }
+    /// vocabulary.
+    public var isResolved: Bool { CouncilStatus.isClosed(estado) }
 
     /// The year on the report number — `OCO/<serial>/<year>`. See
     /// `NearByOccurrence.filedYear` for why the number is read rather than a

@@ -19,8 +19,9 @@ import ReparaCore
 /// now a filter over results already in hand, and it costs nothing to change.
 ///
 /// The single-type call has not gone away — `Geo.nearBy` still backs duplicate
-/// detection, where the question really is about one type. It is just no longer
-/// how browsing works.
+/// detection, where the question really is about one type. Here it answers one
+/// thing the area search cannot: the closed reports of the type filtered to.
+/// See `closed`.
 @MainActor
 @Observable
 final class NearbyBrowser {
@@ -30,6 +31,7 @@ final class NearbyBrowser {
     init(client: PortalClient, session: AppSession) {
         self.client = client
         self.session = session
+        closed = ClosedHistory(client: client)
         let stored = UserDefaults.standard.integer(forKey: Self.storedTypeKey)
         typeFilter = stored > 0 ? Taxonomy.bundled.type(id: stored) : nil
     }
@@ -87,6 +89,32 @@ final class NearbyBrowser {
     /// "nothing here" rather than "nothing yet".
     private(set) var hasSearched = false
 
+    // MARK: Closed reports
+
+    /// The area search returns open reports only, so the history of a spot is a
+    /// second request to the other API — and that one answers about one type.
+    /// It is spent when somebody taps for it, never by a filter or a search.
+    private let closed: ClosedHistory
+
+    /// What a tap would ask: the type filtered to, around the answer on screen.
+    ///
+    /// Nil without a filter, because "every type" would be 127 requests, and
+    /// nil after a failed search, because the screen is then saying it knows
+    /// nothing about this area.
+    var closedQuestion: ClosedHistory.Question? {
+        guard let typeFilter, let searchedAt, failure == nil else { return nil }
+        return ClosedHistory.Question(tipoId: typeFilter.id, centre: searchedAt)
+    }
+
+    var closedState: ClosedHistory.State {
+        closedQuestion.map(closed.state(for:)) ?? .notAsked
+    }
+
+    func askForClosed() async {
+        guard let closedQuestion else { return }
+        await closed.ask(closedQuestion)
+    }
+
     // MARK: Searching
 
     /// One search, one request — unless the same place was already asked about,
@@ -121,6 +149,9 @@ final class NearbyBrowser {
             found = reports
             searchedAt = coordinate
             failure = nil
+            // Somebody who pulled to refresh should not be left reading the
+            // history from before it.
+            if refreshing { closed.forgetAnswers() }
         } catch {
             failure = Self.describe(error)
         }
@@ -160,6 +191,7 @@ final class NearbyBrowser {
     /// previous user's neighbourhood sitting in memory behind the welcome screen.
     func reset() {
         cache.removeAll()
+        closed.reset()
         found = []
         searchedAt = nil
         failure = nil
@@ -168,7 +200,7 @@ final class NearbyBrowser {
 
     // MARK: Errors
 
-    private static func describe(_ error: any Error) -> String {
+    static func describe(_ error: any Error) -> String {
         let locale = AppLanguage.selected.locale
         switch error {
         case let error as PortalError: return error.message(in: locale)

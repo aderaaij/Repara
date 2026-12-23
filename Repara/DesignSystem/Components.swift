@@ -1,3 +1,4 @@
+import ReparaCore
 import SwiftUI
 import UIKit
 
@@ -132,14 +133,9 @@ func metres(_ distance: Double) -> String? {
 
 /// Whether a council status word reads as still open.
 ///
-/// A guess over the portal's vocabulary, used only to pick a chip colour and a
-/// keyline. The status itself is always shown verbatim beside it, so a word this
-/// does not recognise costs a shade of grey and misinforms nobody.
-func statusReadsAsOpen(_ estado: String) -> Bool {
-    let closed = ["conclu", "resolvid", "encerrad", "anulad", "cancelad"]
-    let lower = estado.lowercased()
-    return !closed.contains { lower.contains($0) }
-}
+/// Used only to pick a chip colour and a keyline. The status itself is always
+/// shown verbatim beside it. The words are in `CouncilStatus`.
+func statusReadsAsOpen(_ estado: String) -> Bool { !CouncilStatus.isClosed(estado) }
 
 /// A floating glass control over a map or a camera frame.
 struct GlassChip<Content: View>: View {

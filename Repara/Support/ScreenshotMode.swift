@@ -104,6 +104,8 @@
             "reports-mine", "my-report", "occurrence-compare",
             "browse-empty", "browse-results", "browse-nothing",
             "browse-filtered",
+            "browse-closed", "browse-closed-none", "browse-closed-checking",
+            "browse-closed-failed",
             "settings", "settings-gemini",
         ]
 
@@ -233,7 +235,8 @@
             case "browse-empty":
                 break
 
-            case "browse-results", "browse-nothing", "browse-filtered":
+            case "browse-results", "browse-nothing", "browse-filtered", "browse-closed",
+                "browse-closed-none", "browse-closed-checking", "browse-closed-failed":
                 await stageBrowse(model, scene: scene)
 
             default:
@@ -277,8 +280,17 @@
             // One request, every type — so the filter is applied *after* the
             // search rather than being the question it asked.
             await model.browse.search(at: Projection.reference.wgs84)
-            if scene == "browse-filtered" {
+            if scene == "browse-closed-none" {
+                // Nothing open under it either: the offer has to survive the
+                // screen that says so.
+                model.browse.typeFilter = Taxonomy.bundled.type(id: Fixtures.quietTypeId)
+            } else if scene == "browse-filtered" || scene.hasPrefix("browse-closed") {
                 model.browse.typeFilter = Taxonomy.bundled.type(id: Fixtures.litterTypeId)
+            }
+            // The tap a screenshot cannot make. Not awaited: the checking scene
+            // is the one where it has not come back.
+            if scene.hasPrefix("browse-closed") {
+                Task { await model.browse.askForClosed() }
             }
         }
 
@@ -415,7 +427,12 @@
 
                 switch tipo {
                 case Fixtures.litterTypeId:
-                    return (200, Fixtures.litterNearBy, 0)
+                    switch scene {
+                    case "browse-closed": return (200, Fixtures.closedNearBy, 0)
+                    case "browse-closed-checking": return (200, Fixtures.closedNearBy, 30)
+                    case "browse-closed-failed": return (503, Data("{}".utf8), 0)
+                    default: return (200, Fixtures.litterNearBy, 0)
+                    }
 
                 case Fixtures.collectionTypeId:
                     // The one lookup the Review screen spends unasked, and the
@@ -660,6 +677,31 @@
                   "naminharua_estado": "Resolvido"
                 }
                 """)
+
+        /// The history of a corner: nine closed litter reports over four years,
+        /// 4 to 92 m out.
+        static let closedNearBy = geoAttributes(
+            nearBy: (0..<9).map { index in
+                """
+                {
+                  "id": \(1000200 + index),
+                  "numero": "OCO/0020\(index)/\(2000 + index % 4)",
+                  "requerente": "Fulano De Tal",
+                  "email": "FULANO.DETAL@EXAMPLE.INVALID",
+                  "criador_id": 999999,
+                  "local": "Rua Exemplo 1, 1000-000 Lisboa",
+                  "descricao": "Sacos de lixo junto ao contentor.",
+                  "tipo": "Sacos ou outros lixos abandonados",
+                  "tipo_id": 262,
+                  "geo_x": \(-87265.1457760187 + Double(index) * 11),
+                  "geo_y": -106176.89242727536,
+                  "area": "Higiene Urbana",
+                  "area_oco_id": 10,
+                  "freg_descricao": "Freguesia Exemplo",
+                  "naminharua_estado": "Resolvido"
+                }
+                """
+            }.joined(separator: ","))
 
         /// `ocoTipo=256`. The open entry sits 8 m from the reference point — near
         /// enough that the mattress on the pavement and the report about to be
