@@ -261,7 +261,12 @@
             model.stage = .review
 
             switch scene {
-            case "review", "review-other-type":
+            case "review-other-type":
+                // A container: its own collection requests are other ones, so
+                // only the model can bring the booked mattress to the screen.
+                model.type = Taxonomy.bundled.types.first { $0.id == Fixtures.containerTypeId }
+                model.descricao = "Contentor e colchão abandonados no passeio."
+            case "review":
                 // Graffiti: nothing reported under it and no sibling types, so
                 // neither warning section appears. It is the clean path, and it is
                 // the counter-example the sibling map is built around — the offer
@@ -405,9 +410,9 @@
             if path.hasPrefix("/gopiv2/naminharuav2-app/ocorrencias") {
                 guard request.httpMethod == "POST" else { return (405, Data("{}".utf8), 0) }
                 switch scene {
-                case "browse-nothing", "review": return (200, Fixtures.emptyArea, 0)
-                // Graffiti has no collection requests, so only the model can
-                // bring this one to the screen.
+                case "browse-nothing": return (200, Fixtures.emptyArea, 0)
+                // Graffiti has no collection requests, so nothing may ask.
+                case "review": return (404, Data("{}".utf8), 0)
                 case "review-booked", "review-other-type", "type-picker":
                     return (200, Fixtures.collectionArea(lat: 38.70752, lon: -9.13642), 0)
                 case "review-booked-far":
@@ -492,6 +497,8 @@
         /// `Remoção-Monstros-Pedido de recolha` — how the council is *asked* to
         /// come and take it away. The pair is what the cross-type check exists for.
         static let collectionTypeId = 256
+        /// `Contentor de pequena capacidade (2 rodas) abandonado na via`.
+        static let containerTypeId = 446
         /// `Entulhos, objetos volumosos […] abandonados na via pública`, with
         /// nothing reported under it — the "nothing of this type here" empty
         /// state.

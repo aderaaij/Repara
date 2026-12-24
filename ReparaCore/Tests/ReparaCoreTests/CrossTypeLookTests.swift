@@ -85,7 +85,7 @@ struct CrossTypeLookTests {
             submitter: Submitter(client: client))
     }
 
-    private let graffiti = Taxonomy.bundled.type(id: 98)!
+    private let container = Taxonomy.bundled.type(id: 446)!
 
     // MARK: One request
 
@@ -94,11 +94,10 @@ struct CrossTypeLookTests {
         let rig = try rig(area: .init(body: Self.area([
             Self.row(1, tipo: 259, east: 30), Self.row(2, tipo: 256, east: 8),
         ])))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         #expect(answer.booked.map(\.id) == [2, 1])
-        #expect(answer.isComplete && answer.readEveryType)
+        #expect(answer.isComplete)
         #expect(rig.areaSearches == 1)
         #expect(rig.perType.isEmpty)
     }
@@ -108,8 +107,7 @@ struct CrossTypeLookTests {
     @Test("what is sent is a JSON filter of 100 m to the app API, never a report")
     func requestShape() async throws {
         let rig = try rig(area: .init(body: Self.area([])))
-        _ = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        _ = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         let posts = rig.mock.requests.filter { $0.httpMethod == "POST" }
         #expect(posts.count == 2, "the app API's sign-in and one filter")
@@ -122,28 +120,54 @@ struct CrossTypeLookTests {
         #expect(Double(AreaSearch.duplicateReachMetres) >= Submitter.duplicateRadiusMetres + 15)
     }
 
-    @Test("the same place is asked about once, whatever the type")
+    @Test("the same place is asked about once, whichever of the ten types it is")
     func cachedByPlace() async throws {
         let rig = try rig(area: .init(body: Self.area([Self.row(1, tipo: 256, east: 8)])))
-        let first = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
-        let second = try await rig.look.look(
-            for: graffiti, at: rig.location(graffiti), readingEveryType: true)
+        let first = try await rig.look.look(for: .litter, at: rig.location(.litter))
+        let second = try await rig.look.look(for: container, at: rig.location(container))
 
         #expect(first.booked.map(\.id) == [1])
         #expect(second.booked.isEmpty)
-        #expect(second.others.map(\.id) == [1], "a collection is just another type to graffiti")
+        #expect(second.others.map(\.id) == [1], "to a container it is just another type")
         #expect(rig.areaSearches == 1)
     }
 
-    @Test("with nobody to read the other types, a type without collections costs nothing")
-    func noReaderNoRequest() async throws {
-        let rig = try rig(area: .init(body: Self.area([])))
-        let answer = try await rig.look.look(
-            for: graffiti, at: rig.location(graffiti), readingEveryType: false)
+    // MARK: The other 117 types
 
-        #expect(answer.isComplete && !answer.readEveryType)
-        #expect(rig.areaSearches == 0 && rig.logins == 0)
+    /// Arden's decision: these cost what they cost before the area search, one
+    /// address lookup, and the model reads what it read before.
+    @Test("a type without collection requests asks nothing and adds nothing to the model's list")
+    func otherTypesAreUntouched() async throws {
+        let rig = try rig(area: .init(body: Self.area([Self.row(1, tipo: 74, east: 5)])))
+        let location = try await rig.location(.litter)
+        // An answer in the cache must not leak into them either.
+        _ = try await rig.look.look(for: .litter, at: location)
+        let before = rig.mock.requests.count
+
+        let plain = Taxonomy.bundled.types.filter {
+            Taxonomy.bundled.related(to: $0, matching: .collectedByRequest).isEmpty
+        }
+        #expect(plain.count == 117)
+        let same = try JSONDecoder().decode(
+            GeoAttributes.self, from: Fixture.data("geo-attributes-monstros")
+        ).nearBy.stripped(relativeTo: location.point)
+
+        for type in plain {
+            let answer = try await rig.look.look(for: type, at: location)
+            #expect(answer.booked.isEmpty && answer.others.isEmpty && answer.isComplete)
+            #expect(
+                (same + answer.booked).judgeCandidates(alongside: answer.others, limit: 8)
+                    == same.duplicateCandidates(limit: 8))
+        }
+        #expect(rig.mock.requests.count == before)
+    }
+
+    @Test("only the ten types with collection requests are looked up")
+    func theTen() {
+        let asking = Taxonomy.bundled.types.filter {
+            !Taxonomy.bundled.related(to: $0, matching: .collectedByRequest).isEmpty
+        }
+        #expect(Set(asking.map(\.id)) == [55, 97, 262, 265, 430, 442, 445, 446, 447, 452])
     }
 
     // MARK: What is warned about
@@ -154,8 +178,7 @@ struct CrossTypeLookTests {
             Self.row(1, tipo: 256, east: 49), Self.row(2, tipo: 256, east: 51),
             Self.row(3, tipo: 74, east: 49), Self.row(4, tipo: 74, east: 51),
         ])))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         #expect(answer.booked.map(\.id) == [1])
         #expect(answer.others.map(\.id) == [3])
@@ -169,9 +192,9 @@ struct CrossTypeLookTests {
         // The two ends of the 10 m cell the reference point is in.
         let cell = (origin / 10).rounded() * 10 - origin
         let far = try await rig.look.look(
-            for: .litter, at: rig.location(.litter, east: cell - 4), readingEveryType: true)
+            for: .litter, at: rig.location(.litter, east: cell - 4))
         let near = try await rig.look.look(
-            for: .litter, at: rig.location(.litter, east: cell + 4), readingEveryType: true)
+            for: .litter, at: rig.location(.litter, east: cell + 4))
 
         #expect(rig.areaSearches == 1)
         let before = try #require(far.booked.first?.distance)
@@ -186,8 +209,7 @@ struct CrossTypeLookTests {
             // The drafted type itself: `prepare` has already dealt with those.
             Self.row(2, tipo: TipoOcorrencia.litter.id, east: 10),
         ])))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         #expect(answer.booked.isEmpty)
         #expect(answer.others.map(\.id) == [1])
@@ -198,8 +220,7 @@ struct CrossTypeLookTests {
         let rig = try rig(area: .init(body: Self.area([
             Self.row(1, tipo: 256, east: 8, est: "Concluído", estId: "XX")
         ])))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
         #expect(answer.booked.isEmpty && answer.isComplete)
     }
 
@@ -208,8 +229,7 @@ struct CrossTypeLookTests {
         let same = (100..<110).map { Self.row($0, tipo: 256, east: Double($0 - 60)) }
         let lamps = (1..<13).map { Self.row($0, tipo: 74, east: Double($0)) }
         let rig = try rig(area: .init(body: Self.area(lamps + same)))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         let list = answer.booked.judgeCandidates(alongside: answer.others, limit: 8)
         #expect(list.map(\.id) == Array(100..<108) + Array(1..<9))
@@ -240,12 +260,11 @@ struct CrossTypeLookTests {
                 256: "geo-attributes-monstros", 257: "geo-attributes-empty",
                 258: "geo-attributes-empty", 259: "geo-attributes-empty",
             ])
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         #expect(answer.booked.count == 1, "the collection 8 m away, not the closed one")
         #expect(answer.isComplete)
-        #expect(!answer.readEveryType)
+        #expect(answer.others.isEmpty)
         #expect(rig.perType == [256, 257, 258, 259])
     }
 
@@ -253,9 +272,8 @@ struct CrossTypeLookTests {
     func longestWholeAnswer() async throws {
         let rig = try rig(
             area: .init(body: Self.area((0..<450).map { Self.row($0, tipo: 74, east: 5) })))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
-        #expect(answer.readEveryType && answer.others.count == 450)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
+        #expect(answer.others.count == 450)
     }
 
     @Test("when both routes fail, the answer says so")
@@ -263,8 +281,7 @@ struct CrossTypeLookTests {
         let rig = try rig(
             area: .init(status: 503, body: Data("{}".utf8)),
             perType: [257: "geo-attributes-empty"])
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
 
         #expect(answer.booked.isEmpty)
         #expect(!answer.isComplete)
@@ -277,13 +294,13 @@ struct CrossTypeLookTests {
         let rig = try rig(area: .init(body: Self.area([])), login: 500)
         for east in [0.0, 40, 80] {
             _ = try await rig.look.look(
-                for: .litter, at: rig.location(.litter, east: east), readingEveryType: true)
+                for: .litter, at: rig.location(.litter, east: east))
         }
         #expect(rig.logins == 1)
 
         rig.look.tryAreaSearchAgain()
         _ = try await rig.look.look(
-            for: .litter, at: rig.location(.litter, east: 120), readingEveryType: true)
+            for: .litter, at: rig.location(.litter, east: 120))
         #expect(rig.logins == 2)
     }
 
@@ -291,9 +308,8 @@ struct CrossTypeLookTests {
     func slowSearch() async throws {
         let rig = try rig(
             area: .init(body: Self.area([])), delay: 2, patience: .milliseconds(100))
-        let answer = try await rig.look.look(
-            for: .litter, at: rig.location(.litter), readingEveryType: true)
-        #expect(!answer.readEveryType && answer.isComplete)
+        let answer = try await rig.look.look(for: .litter, at: rig.location(.litter))
+        #expect(rig.perType == [256, 257, 258, 259] && answer.isComplete)
     }
 
     @Test("a pin that moved on is neither a failure nor an answer")
@@ -301,16 +317,16 @@ struct CrossTypeLookTests {
         let rig = try rig(area: .init(body: Self.area([])), delay: 0.3)
         let location = try await rig.location(.litter)
         let task = Task { [look = rig.look] in
-            try await look.look(for: .litter, at: location, readingEveryType: true)
+            try await look.look(for: .litter, at: location)
         }
         try await Task.sleep(for: .milliseconds(100))
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(rig.perType.isEmpty, "no request was spent on the old pin")
 
-        let answer = try await rig.look.look(
-            for: .litter, at: location, readingEveryType: true)
-        #expect(answer.readEveryType, "the area search is still trusted")
+        let answer = try await rig.look.look(for: .litter, at: location)
+        #expect(answer.isComplete)
+        #expect(rig.areaSearches >= 1 && rig.perType.isEmpty, "the area search is still trusted")
     }
 
     /// The same-type check and the address do not depend on any of this.

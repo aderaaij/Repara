@@ -7,10 +7,15 @@ import Foundation
 /// the reports of that one type with it, so `Submitter.prepare` has checked them
 /// before this runs, without a token and without another request.
 ///
-/// Everything else comes from one area search, which answers about every type at
-/// once and is filtered here. When that search cannot be used, the collection
-/// requests are looked up one type at a time instead. That route covers less, so
-/// it is the fallback and not the rule.
+/// **Only for a type that has collection requests**, ten of the 127. For those,
+/// one area search answers about every type at once and is filtered here. For the
+/// others nothing is asked, so the same problem filed under another type is not
+/// noticed. That gap is a choice: closing it costs the council's server one more
+/// request for nearly every report.
+///
+/// When the area search cannot be used, the collection requests are looked up one
+/// type at a time instead. That route covers less, so it is the fallback and not
+/// the rule.
 ///
 /// Nothing here may hold up or stop a submission.
 @MainActor
@@ -32,9 +37,6 @@ public final class CrossTypeLook {
         /// Collection request types nobody could answer about.
         public let unanswered: [Int]
 
-        /// False when `others` is empty because it was not looked at.
-        public let readEveryType: Bool
-
         /// True when an empty `booked` means that nothing is booked.
         public var isComplete: Bool { unanswered.isEmpty }
     }
@@ -54,19 +56,17 @@ public final class CrossTypeLook {
 
     // MARK: Looking
 
-    /// - Parameter readingEveryType: whether anybody will read `Answer.others`.
-    ///   Without a reader, a type that has no collection requests costs nothing.
     /// - Throws: only for a cancelled task or a projection that has drifted. A
     ///   lookup that failed is in the answer.
     public func look(
-        for type: TipoOcorrencia, at location: ResolvedLocation, readingEveryType: Bool
+        for type: TipoOcorrencia, at location: ResolvedLocation
     ) async throws -> Answer {
         try Projection.verify()
 
         let requests = Taxonomy.bundled.related(to: type, matching: .collectedByRequest)
             .map(\.id)
-        guard readingEveryType || !requests.isEmpty else {
-            return Answer(booked: [], others: [], unanswered: [], readEveryType: false)
+        guard !requests.isEmpty else {
+            return Answer(booked: [], others: [], unanswered: [])
         }
 
         if let rows = try await everyType(around: location) {
@@ -74,16 +74,14 @@ public final class CrossTypeLook {
             return Answer(
                 booked: near.filter { requests.contains($0.tipoId) },
                 others: near.filter { $0.tipoId != type.id && !requests.contains($0.tipoId) },
-                unanswered: [],
-                readEveryType: true)
+                unanswered: [])
         }
 
         let search = try await oneByOne(requests, for: type, around: location)
         return Answer(
             booked: Self.warnable(search.found, from: location.point),
             others: [],
-            unanswered: search.failed,
-            readEveryType: false)
+            unanswered: search.failed)
     }
 
     /// Open, within the one radius every warning uses, nearest first.
@@ -129,7 +127,6 @@ public final class CrossTypeLook {
     private func oneByOne(
         _ requests: [Int], for type: TipoOcorrencia, around location: ResolvedLocation
     ) async throws -> RelatedSearch {
-        guard !requests.isEmpty else { return RelatedSearch(found: [], searched: [], failed: []) }
         let question = Question(tipoId: type.id, place: Place(location.point))
         if let hit = searches[question] { return hit }
 
@@ -181,7 +178,7 @@ public final class CrossTypeLook {
         let place: Place
     }
 
-    /// Keyed by place alone, so choosing another type costs no request.
+    /// Keyed by place alone, so choosing another of the ten types costs no request.
     private var areas: [Place: [NearByOccurrence]] = [:]
     private var searches: [Question: RelatedSearch] = [:]
 

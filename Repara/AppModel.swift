@@ -387,6 +387,7 @@ final class AppModel {
     private(set) var bookedCollections: [NearByOccurrence] = []
 
     /// Open reports of every other type within 50 m, for the model to read.
+    /// Always empty for a type without collection requests.
     ///
     /// Never shown as they are: being close is no reason to think two problems
     /// are the same one. One reaches the screen only when the model flags it.
@@ -401,13 +402,14 @@ final class AppModel {
     private(set) var isCheckingCollections = false
 
     /// The one thing in this app that spends requests on the user's behalf
-    /// without being asked: one area search per place, whatever the type.
+    /// without being asked: one area search per place, and only for the types
+    /// that have collection requests. See `CrossTypeLook`.
     ///
     /// Only `.collectedByRequest` types warn on their type alone. Those are the
     /// reports that mean *this is already handled, filing wastes a trip* — the
     /// case where the person most in need of the warning is the one who would
-    /// never think to go looking for it. The rest goes to `judgeDuplicates`,
-    /// and is not fetched when there is no model or no text to compare it with.
+    /// never think to go looking for it. The rest of the answer goes to
+    /// `judgeDuplicates`, unless there is no text yet to compare it with.
     ///
     /// Only the collection lookup has a card for "could not check". When the
     /// other types could not be read the screen claims nothing about them: its
@@ -421,12 +423,10 @@ final class AppModel {
         defer { isCheckingCollections = false }
 
         do {
-            let answer = try await crossTypes.look(
-                for: report.type, at: report.location,
-                readingEveryType: hasAPIKey && hasText)
+            let answer = try await crossTypes.look(for: report.type, at: report.location)
             guard !Task.isCancelled else { return }
             bookedCollections = answer.booked
-            otherTypesNearby = answer.others
+            otherTypesNearby = hasText ? answer.others : []
             collectionCheckFailed = !answer.isComplete
         } catch {
             // Cancelled, or a projection failure. Failed lookups are in the answer.
@@ -447,9 +447,9 @@ final class AppModel {
     /// Nearby reports the model thinks describe the same problem, and why.
     ///
     /// Separate from `PreparedReport.possibleDuplicates`, which is the
-    /// deterministic check: same type id, within 50 m, still open. That one
-    /// cannot see a pothole filed under two different type ids; this one reads
-    /// the descriptions and can.
+    /// deterministic check: same type id, within 50 m, still open. This one reads
+    /// the descriptions, so it can also see a problem filed under another type —
+    /// but only for the types `lookAcrossTypes` looks for.
     private(set) var flaggedDuplicates: [NearByOccurrence] = []
     private(set) var duplicateNote: String?
 
@@ -460,18 +460,19 @@ final class AppModel {
     /// against.
     ///
     /// It adds no load on the municipal service — `prepare` fetched the
-    /// same-type reports and `lookAcrossTypes` has already fetched the rest — but it is a paid call, and `resolve` runs every time the pin moves.
-    /// Hence the key: dragging the pin around the same few reports re-uses the
-    /// verdict instead of re-buying it.
+    /// same-type reports and `lookAcrossTypes` has already fetched the rest —
+    /// but it is a paid call, and `resolve` runs every time the pin moves. Hence
+    /// the key: dragging the pin around the same few reports re-uses the verdict
+    /// instead of re-buying it.
     ///
-    /// It runs **after** the cross-type look, on the union of both. Its whole
-    /// reason for existing is that the same problem gets filed under different
-    /// ids, and before that look the list holds only one.
+    /// It runs **after** the cross-type look, on the union of both: before that
+    /// look the list holds one type, and the same problem gets filed under
+    /// different ones. For a type without collection requests it still holds one.
     private func judgeDuplicates(for report: PreparedReport) {
         // Same type and booked collections share eight places, nearest first: a
         // collection request 8 m away earns its slot ahead of a litter report at
-        // 90. The other types get eight of their own, so that neither group can
-        // push the other out.
+        // 90. The other types, where they were fetched, get eight of their own,
+        // so that neither group can push the other out.
         //
         // `duplicateCandidates` also drops the resolved ones, which matters
         // most here: the deterministic layers dropped them already, so a closed
@@ -480,6 +481,7 @@ final class AppModel {
         // about a report the council has already closed.
         let nearBy = (report.location.nearBy + bookedCollections)
             .judgeCandidates(alongside: otherTypesNearby, limit: 8)
+        let includesOtherTypes = !otherTypesNearby.isEmpty
 
         guard hasAPIKey, !nearBy.isEmpty else {
             clearDuplicateJudgement()
@@ -500,6 +502,7 @@ final class AppModel {
                     type: report.type,
                     address: report.location.address,
                     nearBy: nearBy,
+                    includesOtherTypes: includesOtherTypes,
                     readerLocale: AppLanguage.selected.locale
                 )
                 guard !Task.isCancelled else { return }
@@ -566,9 +569,10 @@ final class AppModel {
     ///
     /// The check that finds these has no distance test of its own — it takes
     /// everything within `Submitter.duplicateRadiusMetres`. That is the right
-    /// radius for *looking*, and much too wide for the conclusion: a collection booked across the road and fifty metres down
-    /// the street is a different pile of rubbish, and a filled red card saying
-    /// "don't file this" over it is simply wrong.
+    /// radius for *looking*, and much too wide for the conclusion: a collection
+    /// booked across the road and fifty metres down the street is a different
+    /// pile of rubbish, and a filled red card saying "don't file this" over it is
+    /// simply wrong.
     ///
     /// 25 m is roughly a building frontage either side of the pin. The scenario
     /// this warning exists for — somebody booked a bulky-waste collection, put

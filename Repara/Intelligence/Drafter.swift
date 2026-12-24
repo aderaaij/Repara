@@ -342,8 +342,9 @@ struct Drafter {
     ///
     /// The deterministic check in `ReparaCore` only matches the **same type
     /// id**. The same pothole filed as "Pavimento danificado" and as "Buraco na
-    /// via" is two ids and one hole; reading the descriptions is what catches
-    /// that, and it is the reason this call is worth making.
+    /// via" is two ids and one hole. Reading the descriptions can catch that, but
+    /// only when the other type is in the list, which `CrossTypeLook` sees to for
+    /// ten types. For the rest, potholes included, the list holds one type.
     ///
     /// Only `promptSummary` is sent, and the answer comes back as positions in
     /// the list rather than occurrence numbers — somebody else's report number
@@ -353,6 +354,7 @@ struct Drafter {
         type: TipoOcorrencia,
         address: String?,
         nearBy: [NearByOccurrence],
+        includesOtherTypes: Bool,
         readerLocale: Locale
     ) async throws -> DuplicateVerdict {
         guard !nearBy.isEmpty else { return DuplicateVerdict(matches: [], reason: nil) }
@@ -363,7 +365,7 @@ struct Drafter {
         let provider = ModelSettings.provider
         let request = ModelRequest(
             model: ModelSettings.judgeModel(for: provider),
-            system: Self.judgeSystemPrompt,
+            system: Self.judgeSystemPrompt(includesOtherTypes: includesOtherTypes),
             userText: Self.judgePrompt(
                 descricao: descricao, type: type, address: address, nearBy: nearBy,
                 replyLanguage: replyLanguage),
@@ -441,7 +443,16 @@ struct Drafter {
         "additionalProperties": false,
     ]
 
-    private static let judgeSystemPrompt = """
+    /// - Parameter includesOtherTypes: adds the warning about unrelated reports,
+    ///   which only a list with every type nearby needs.
+    private static func judgeSystemPrompt(includesOtherTypes: Bool) -> String {
+        let unrelated =
+            includesOtherTypes
+            ? " Others will have nothing to do with the new report: a broken street lamp is not a "
+                + "hole in the pavement, however close the two are. Being close is not a reason to "
+                + "flag one."
+            : ""
+        return """
         You are checking whether a problem somebody is about to report to Lisbon's city council \
         has already been reported by someone else.
 
@@ -457,15 +468,14 @@ struct Drafter {
         The list spans several report types, and some of them are requests rather than \
         complaints: a resident asking the council to come and collect something is how a mattress \
         legitimately ends up on a pavement. A request describing the same object is the same \
-        thing, so flag it. Others will have nothing to do with the new report: a broken street \
-        lamp is not a hole in the pavement, however close the two are. Being close is not a \
-        reason to flag one.
+        thing, so flag it.\(unrelated)
 
         Getting this wrong costs something either way: a duplicate wastes a council worker's trip, \
         and a wrong flag talks somebody out of reporting a real problem. Flag a report when it \
         plausibly describes the same thing. If you are unsure, still flag it, and say what you are \
         unsure about in the reason — the reporter can see both reports and decides.
         """
+    }
 
     private static func judgePrompt(
         descricao: String,

@@ -85,9 +85,10 @@ struct TypeCluster: Sendable {
 ///
 /// **Deliberately incomplete.** Every entry here is a claim that two types can
 /// hold one physical problem, and a wrong claim under `requests` tells somebody
-/// that their problem is already booked when it is not. A pair missing here is
-/// still read by `Drafter.judgeDuplicates`, which gets every type nearby, so
-/// this errs towards leaving pairs out. Add them as they turn up in real use.
+/// that their problem is already booked when it is not. Missing a pair costs
+/// nothing but the warning nobody got, so this errs towards leaving pairs out.
+/// Add them as they turn up in real use. A type that gets its first entry under
+/// `requests` also starts costing an area search: see `CrossTypeLook`.
 ///
 /// The other half is derived and needs no curation: five descriptions are
 /// worded *identically* across two areas, and those are confusable by
