@@ -100,6 +100,7 @@
             // nobody notices regressing.
             "capture-empty", "capture", "drafting",
             "review", "review-booked", "review-booked-far", "review-checking", "review-failed",
+            "review-fallback", "review-other-type",
             "type-picker", "dry-run", "filed",
             "reports-mine", "my-report", "occurrence-compare",
             "browse-empty", "browse-results", "browse-nothing",
@@ -149,6 +150,11 @@
         /// Called from `ReparaApp.init`.
         static func applyDefaults() {
             guard let scene else { return }
+
+            // The model providers use `URLSession.shared`, which only a registered
+            // protocol reaches. Without this the judge's call went out for real,
+            // with the placeholder key below.
+            URLProtocol.registerClass(StubPortal.self)
 
             // The model calls are stubbed too, so the duplicate judge has to think
             // it has a key. Simulator keychain only, DEBUG only, and never a real
@@ -222,7 +228,7 @@
                 model.stage = .drafting
 
             case "review", "review-booked", "review-booked-far", "review-checking", "review-failed",
-                "type-picker":
+                "review-fallback", "review-other-type", "type-picker":
                 await stageReview(model, scene: scene)
 
             case "dry-run":
@@ -255,6 +261,11 @@
             model.stage = .review
 
             switch scene {
+            case "review-other-type":
+                // A container: its own collection requests are other ones, so
+                // only the model can bring the booked mattress to the screen.
+                model.type = Taxonomy.bundled.types.first { $0.id == Fixtures.containerTypeId }
+                model.descricao = "Contentor e colchão abandonados no passeio."
             case "review":
                 // Graffiti: nothing reported under it and no sibling types, so
                 // neither warning section appears. It is the clean path, and it is
@@ -270,7 +281,7 @@
             }
 
             model.resolve()
-            // `resolve` debounces 400 ms, then makes up to three stubbed calls and
+            // `resolve` debounces 400 ms, then makes a few stubbed calls and
             // a model call with its own 600 ms debounce.
             try? await Task.sleep(for: .seconds(scene == "review-checking" ? 1.2 : 3))
         }
@@ -400,6 +411,18 @@
                 guard request.httpMethod == "POST" else { return (405, Data("{}".utf8), 0) }
                 switch scene {
                 case "browse-nothing": return (200, Fixtures.emptyArea, 0)
+                // Graffiti has no collection requests, so nothing may ask.
+                case "review": return (404, Data("{}".utf8), 0)
+                case "review-booked", "review-other-type", "type-picker":
+                    return (200, Fixtures.collectionArea(lat: 38.70752, lon: -9.13642), 0)
+                case "review-booked-far":
+                    return (200, Fixtures.collectionArea(lat: 38.70752, lon: -9.13599), 0)
+                case "review-checking":
+                    return (200, Fixtures.collectionArea(lat: 38.70752, lon: -9.13642), 30)
+                // Unusable here and per type below, so the check has nothing left.
+                case "review-failed": return (503, Data("{}".utf8), 0)
+                // Unusable here only: the per-type route has to find it.
+                case "review-fallback": return (503, Data("{}".utf8), 0)
                 default: return (200, Fixtures.areaOccurrences, 0)
                 }
             }
@@ -435,15 +458,12 @@
                     }
 
                 case Fixtures.collectionTypeId:
-                    // The one lookup the Review screen spends unasked, and the
-                    // three states it can be in.
+                    // Asked only when the area search was no use.
                     switch scene {
                     case "review-checking": return (200, Fixtures.collectionNearBy, 30)
                     case "review-failed": return (503, Data("{}".utf8), 0)
                     case "review-booked-far":
                         return (200, Fixtures.farCollectionNearBy, 0)
-                    case "review-booked", "review-widened":
-                        return (200, Fixtures.collectionNearBy, 0)
                     default: return (200, Fixtures.collectionNearBy, 0)
                     }
 
@@ -477,6 +497,8 @@
         /// `Remoção-Monstros-Pedido de recolha` — how the council is *asked* to
         /// come and take it away. The pair is what the cross-type check exists for.
         static let collectionTypeId = 256
+        /// `Contentor de pequena capacidade (2 rodas) abandonado na via`.
+        static let containerTypeId = 446
         /// `Entulhos, objetos volumosos […] abandonados na via pública`, with
         /// nothing reported under it — the "nothing of this type here" empty
         /// state.
@@ -549,6 +571,26 @@
                "local":"Rua Exemplo 3, 1000-000 Lisboa"}
             ]},"gap":{"operationSucceeded":true}}
             """.utf8)
+
+        /// The booked collection, with an unrelated lamp in between that must not
+        /// show up on Review.
+        static func collectionArea(lat: Double, lon: Double) -> Data {
+            Data(
+                """
+                {"data":{"ocos":[
+                  {"id":1000100,"num":"OCO/00100/2000","desc":"Colchão e duas cadeiras para recolha.",
+                   "tipo":"Remoção-Monstros-Pedido de recolha","tipoId":\(collectionTypeId),
+                   "area":"Higiene Urbana","areaId":10,"freg":"Freguesia Exemplo",
+                   "est":"Em análise","estId":"AN","lat":\(lat),"lon":\(lon),"dist":8,
+                   "local":"Rua Exemplo 210, 1000-000 Lisboa"},
+                  {"id":1000001,"num":"OCO/00001/2000","desc":"Candeeiro apagado há mais de uma semana.",
+                   "tipo":"Candeeiro apagado","tipoId":\(lightingTypeId),
+                   "area":"Iluminação Pública","areaId":11,"freg":"Freguesia Exemplo",
+                   "est":"Em execução","estId":"EX","lat":38.70750,"lon":-9.13650,"dist":14,
+                   "local":"Rua Exemplo 9, 1000-000 Lisboa"}
+                ]},"gap":{"operationSucceeded":true}}
+                """.utf8)
+        }
 
         /// A point with nothing open around it, for the tick.
         static let emptyArea = Data(#"{"data":{"ocos":[]},"gap":{"operationSucceeded":true}}"#.utf8)

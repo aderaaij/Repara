@@ -42,9 +42,10 @@ final class AppModel {
     ///
     /// Deliberately **not** part of the sign-in gate: `auth` alone decides
     /// whether somebody is signed in, and this is acquired on first use of the
-    /// screen that needs it. Browsing is the only thing that reads it, and an
+    /// screen that needs it. Browsing and the look across types read it, and an
     /// outage there may not stop somebody filing a report.
     let appSession: AppSession
+    private let crossTypes: CrossTypeLook
     private let drafter = Drafter()
 
     /// - Parameter session: Injected only by `ScreenshotMode`, which serves the
@@ -60,6 +61,7 @@ final class AppModel {
         let appSession = AppSession(client: client)
         self.appSession = appSession
         self.browse = NearbyBrowser(client: client, session: appSession)
+        self.crossTypes = CrossTypeLook(client: client, session: appSession)
     }
 
     // MARK: Flow
@@ -194,7 +196,8 @@ final class AppModel {
         // welcome screen — neither what was browsed nor what was looked up on
         // their behalf while filing.
         browse.reset()
-        collectionCache.removeAll()
+        crossTypes.reset()
+        await appSession.invalidate()
         startOver()
     }
 
@@ -366,7 +369,7 @@ final class AppModel {
             // hold up the Submit button: somebody standing in the street can
             // file while the app is still looking things up, and a check that
             // gates submission is a check that will one day strand them.
-            await self.checkForBookedCollections(for: report)
+            await self.lookAcrossTypes(for: report)
             guard !Task.isCancelled else { return }
             self.judgeDuplicates(for: report)
         }
@@ -376,15 +379,21 @@ final class AppModel {
 
     /// Open collection requests found near this pin, under a **different** type.
     ///
-    /// The portal scopes `nearBy` to the one type asked for, so these are
-    /// invisible to everything else in the app: `prepare` never sees them and
-    /// neither does the Review map. Somebody books a bulky-waste collection and
+    /// `getGeoAttributes` scopes `nearBy` to the one type asked for, so
+    /// `prepare` never sees these. Somebody books a bulky-waste collection and
     /// puts the mattress out; a passer-by sees an abandoned mattress and files
     /// fly-tipping. Two type ids, one mattress, and the second report sends a
     /// worker to a job that is already on somebody's list.
     private(set) var bookedCollections: [NearByOccurrence] = []
 
-    /// True when at least one of the lookups did not answer.
+    /// Open reports of every other type within 50 m, for the model to read.
+    /// Always empty for a type without collection requests.
+    ///
+    /// Never shown as they are: being close is no reason to think two problems
+    /// are the same one. One reaches the screen only when the model flags it.
+    private var otherTypesNearby: [NearByOccurrence] = []
+
+    /// True when at least one of the collection lookups did not answer.
     ///
     /// Silence has to mean "nothing is booked", and it only does if the question
     /// was actually asked. Without this an empty result after a failed request
@@ -392,83 +401,44 @@ final class AppModel {
     private(set) var collectionCheckFailed = false
     private(set) var isCheckingCollections = false
 
-    /// Same place to within ~10 m, same type: the pin moves continuously under a
-    /// finger and the answer does not change every metre.
-    private struct CollectionKey: Hashable {
-        let tipoId: Int
-        let x: Int
-        let y: Int
-
-        init(tipoId: Int, at point: PtTm06) {
-            self.tipoId = tipoId
-            x = Int((point.x / 10).rounded())
-            y = Int((point.y / 10).rounded())
-        }
-    }
-
-    private var collectionCache: [CollectionKey: RelatedSearch] = [:]
-
     /// The one thing in this app that spends requests on the user's behalf
-    /// without being asked.
+    /// without being asked: one area search per place, and only for the types
+    /// that have collection requests. See `CrossTypeLook`.
     ///
-    /// It is limited to `.collectedByRequest` on purpose. Those are the reports
-    /// that mean *this is already handled, filing wastes a trip* — the case
-    /// where the person most in need of the warning is the one who would never
-    /// think to go looking for it. Merely similar types are an offer on the
-    /// Browse screen instead, where nobody is standing in the street.
+    /// Only `.collectedByRequest` types warn on their type alone. Those are the
+    /// reports that mean *this is already handled, filing wastes a trip* — the
+    /// case where the person most in need of the warning is the one who would
+    /// never think to go looking for it. The rest of the answer goes to
+    /// `judgeDuplicates`, unless there is no text yet to compare it with.
     ///
-    /// Capped at `Taxonomy.maxRelatedLookups` and cached per type and place, so
-    /// dragging the pin around the same corner does not re-buy the answer.
-    private func checkForBookedCollections(for report: PreparedReport) async {
-        let related = Taxonomy.bundled.related(to: report.type, matching: .collectedByRequest)
-        guard !related.isEmpty else {
-            clearCollectionCheck()
-            return
-        }
+    /// Only the collection lookup has a card for "could not check". When the
+    /// other types could not be read the screen claims nothing about them: its
+    /// clear card speaks of "this type", which `prepare` did check.
+    private func lookAcrossTypes(for report: PreparedReport) async {
+        let warnsAboutCollections = !Taxonomy.bundled
+            .related(to: report.type, matching: .collectedByRequest).isEmpty
+        let hasText = !descricao.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        let key = CollectionKey(tipoId: report.type.id, at: report.location.point)
-        if let hit = collectionCache[key] {
-            apply(hit)
-            return
-        }
-
-        isCheckingCollections = true
+        isCheckingCollections = warnsAboutCollections
         defer { isCheckingCollections = false }
 
-        guard
-            let search = try? await Geo.nearBy(
-                client,
-                around: report.location.coordinate,
-                tipoIds: related.map(\.id)
-            )
-        else {
-            // A projection failure. Everything else is already folded into
-            // `RelatedSearch.failed`.
+        do {
+            let answer = try await crossTypes.look(for: report.type, at: report.location)
+            guard !Task.isCancelled else { return }
+            bookedCollections = answer.booked
+            otherTypesNearby = hasText ? answer.others : []
+            collectionCheckFailed = !answer.isComplete
+        } catch {
+            // Cancelled, or a projection failure. Failed lookups are in the answer.
+            guard !Task.isCancelled else { return }
             clearCollectionCheck()
-            collectionCheckFailed = true
-            return
+            collectionCheckFailed = warnsAboutCollections
         }
-
-        guard !Task.isCancelled else { return }
-        // Only complete answers are cached. Caching a partial one would turn a
-        // moment's bad network into a warning that stays missing for as long as
-        // the screen is open.
-        if search.isComplete { collectionCache[key] = search }
-        apply(search)
-    }
-
-    private func apply(_ search: RelatedSearch) {
-        // Resolved requests are not a reason to stay quiet: if the collection
-        // has already happened and the thing is still on the pavement, that is
-        // exactly when somebody *should* report it.
-        bookedCollections = search.found.filter {
-            !$0.isResolved && $0.distance <= Submitter.duplicateRadiusMetres
-        }
-        collectionCheckFailed = !search.isComplete
     }
 
     private func clearCollectionCheck() {
         bookedCollections = []
+        otherTypesNearby = []
         collectionCheckFailed = false
     }
 
@@ -477,9 +447,9 @@ final class AppModel {
     /// Nearby reports the model thinks describe the same problem, and why.
     ///
     /// Separate from `PreparedReport.possibleDuplicates`, which is the
-    /// deterministic check: same type id, within 50 m, still open. That one
-    /// cannot see a pothole filed under two different type ids; this one reads
-    /// the descriptions and can.
+    /// deterministic check: same type id, within 50 m, still open. This one reads
+    /// the descriptions, so it can also see a problem filed under another type —
+    /// but only for the types `lookAcrossTypes` looks for.
     private(set) var flaggedDuplicates: [NearByOccurrence] = []
     private(set) var duplicateNote: String?
 
@@ -490,19 +460,19 @@ final class AppModel {
     /// against.
     ///
     /// It adds no load on the municipal service — `prepare` fetched the
-    /// same-type reports and `checkForBookedCollections` has already fetched the
-    /// rest — but it is a paid call, and `resolve` runs every time the pin moves.
-    /// Hence the key: dragging the pin around the same few reports re-uses the
-    /// verdict instead of re-buying it.
+    /// same-type reports and `lookAcrossTypes` has already fetched the rest —
+    /// but it is a paid call, and `resolve` runs every time the pin moves. Hence
+    /// the key: dragging the pin around the same few reports re-uses the verdict
+    /// instead of re-buying it.
     ///
-    /// It runs **after** the cross-type look, on the union of both, which is the
-    /// first time this call has ever had more than one type to read. Its whole
-    /// reason for existing is that the same problem gets filed under different
-    /// ids; until there was a second id in the list it could not have found one.
+    /// It runs **after** the cross-type look, on the union of both: before that
+    /// look the list holds one type, and the same problem gets filed under
+    /// different ones. For a type without collection requests it still holds one.
     private func judgeDuplicates(for report: PreparedReport) {
-        // Merged nearest-first rather than same-type-first: eight is what the
-        // prompt carries, and a collection request 8 m away earns its slot
-        // ahead of a litter report at 90.
+        // Same type and booked collections share eight places, nearest first: a
+        // collection request 8 m away earns its slot ahead of a litter report at
+        // 90. The other types, where they were fetched, get eight of their own,
+        // so that neither group can push the other out.
         //
         // `duplicateCandidates` also drops the resolved ones, which matters
         // most here: the deterministic layers dropped them already, so a closed
@@ -510,7 +480,8 @@ final class AppModel {
         // under "possibly already reported" — a warning against filing, made
         // about a report the council has already closed.
         let nearBy = (report.location.nearBy + bookedCollections)
-            .duplicateCandidates(limit: 8)
+            .judgeCandidates(alongside: otherTypesNearby, limit: 8)
+        let includesOtherTypes = !otherTypesNearby.isEmpty
 
         guard hasAPIKey, !nearBy.isEmpty else {
             clearDuplicateJudgement()
@@ -531,6 +502,7 @@ final class AppModel {
                     type: report.type,
                     address: report.location.address,
                     nearBy: nearBy,
+                    includesOtherTypes: includesOtherTypes,
                     readerLocale: AppLanguage.selected.locale
                 )
                 guard !Task.isCancelled else { return }
@@ -596,11 +568,11 @@ final class AppModel {
     /// is a claim rather than a guess.
     ///
     /// The check that finds these has no distance test of its own — it takes
-    /// whatever `getGeoAttributes` returns nearby, which reaches about 100 m.
-    /// That is the right radius for *looking*, and much too wide for the
-    /// conclusion: a collection booked across the road and fifty metres down
-    /// the street is a different pile of rubbish, and a filled red card saying
-    /// "don't file this" over it is simply wrong.
+    /// everything within `Submitter.duplicateRadiusMetres`. That is the right
+    /// radius for *looking*, and much too wide for the conclusion: a collection
+    /// booked across the road and fifty metres down the street is a different
+    /// pile of rubbish, and a filled red card saying "don't file this" over it is
+    /// simply wrong.
     ///
     /// 25 m is roughly a building frontage either side of the pin. The scenario
     /// this warning exists for — somebody booked a bulky-waste collection, put
@@ -659,7 +631,10 @@ final class AppModel {
     /// behind it — this is a real second attempt, not a re-read.
     func retryCollectionCheck() async {
         guard let prepared else { return }
-        await checkForBookedCollections(for: prepared)
+        crossTypes.tryAreaSearchAgain()
+        await lookAcrossTypes(for: prepared)
+        guard self.prepared?.id == prepared.id else { return }
+        judgeDuplicates(for: prepared)
     }
 
     // MARK: Submit — the irreversible bit
@@ -697,6 +672,7 @@ final class AppModel {
 
     func startOver() {
         resolveTask?.cancel()
+        crossTypes.tryAreaSearchAgain()
         clearDuplicateJudgement()
         clearCollectionCheck()
         answeredDuplicateIDs = []

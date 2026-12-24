@@ -5,8 +5,8 @@ import SwiftUI
 /// Everything the council's server says about somebody else's report — which is
 /// less than you would expect, half by accident and half on purpose.
 ///
-/// By accident: `getGeoAttributes` is the only call that lists nearby reports
-/// and it answers with a fixed set of fields. There is no occurrence-detail
+/// By accident: the two calls that list nearby reports each answer with a fixed
+/// set of fields. There is no occurrence-detail
 /// endpoint in the captured session and no photograph in the answer. The
 /// portal's own "already reported here?" panel shows a number, a state and a
 /// street, and nothing else either.

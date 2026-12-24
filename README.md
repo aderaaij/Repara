@@ -35,12 +35,16 @@ against the dry-run payload instead.
 ## Layout
 
 ```
-ReparaCore/     SPM package — no UIKit, no SwiftUI, no LLM. 136 tests that run
+ReparaCore/     SPM package — no UIKit, no SwiftUI, no LLM. 175 tests that run
                 on a Mac with no device and no network.
   Projection    WGS84 ⇄ EPSG:3763, computed locally
   Models        wire shapes; the privacy boundary lives here
   Http · Auth   cookie session, error mapping, login, Keychain
   Geo           getGeoAttributes, house numbers, the two morada shapes
+  AreaSearch    every open report around a point, of any type, in one request
+  CrossTypeLook what is near a report under another type, for the ten types
+                that have collection requests, and what to do when the area
+                search cannot say
   Taxonomy      127 bundled types, ambiguity refusal
   Localization  which language a reader wants, and which of a type's two
                 names belongs on which screen
@@ -60,7 +64,7 @@ API. It holds the parts that were expensive to learn and it needs to stay
 testable without a device.
 
 ```sh
-cd ReparaCore && swift test    # 136 tests, no network, no credentials
+cd ReparaCore && swift test    # 175 tests, no network, no credentials
 xcodebuild -project Repara.xcodeproj -scheme Repara \
   -destination 'generic/platform=iOS Simulator' build
 Tools/localize.sh              # re-extract the string catalogue after new copy
@@ -233,7 +237,7 @@ not the primary mechanism. It is still the only mechanism on Gemini.
 
 ## Status
 
-`swift test` passes 136 tests across 18 suites with no network. The projection
+`swift test` passes 175 tests across 21 suites with no network. The projection
 agrees with proj4 to 2.4 nm across Lisbon and the portal-offset negative test
 passes. The recorded submission is regenerated field-for-field from its
 coordinates. The app builds and runs on the iOS 26 simulator and on a physical
@@ -260,8 +264,9 @@ Not verified:
 ## Etiquette
 
 Keep request volume human-paced: bundled taxonomy, one address lookup per pin
-placement (the map settles before it fires), no polling. This is a municipal
-service, not a load-test target.
+placement (the map settles before it fires), no polling. The duplicate check adds
+one area search per place, for the ten types that have collection requests. This
+is a municipal service, not a load-test target.
 
 **Never commit real addresses, coordinates, occurrence numbers or reporter
 details.** Fixtures stay synthetic and the projection reference stays Praça do

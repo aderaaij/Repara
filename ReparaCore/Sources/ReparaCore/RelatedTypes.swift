@@ -4,8 +4,8 @@ import Foundation
 
 /// How one occurrence type relates to another that could hold the same problem.
 ///
-/// The distinction is not cosmetic — it decides whether the app spends requests
-/// on its own initiative. See `Taxonomy.related(to:)`.
+/// The distinction is not cosmetic — it decides whether the app warns on the
+/// strength of the type alone. See `Taxonomy.related(to:)`.
 public enum TypeRelation: String, Sendable, Hashable, Codable, CaseIterable {
 
     /// The other type is how somebody **asks** the council to come and take this
@@ -84,10 +84,11 @@ struct TypeCluster: Sendable {
 /// The hand-written half of the map.
 ///
 /// **Deliberately incomplete.** Every entry here is a claim that two types can
-/// hold one physical problem, and a wrong claim spends a municipal request to
-/// show somebody an irrelevant report. Missing a pair costs nothing but the
-/// warning nobody got, so this errs towards leaving pairs out. Add them as they
-/// turn up in real use.
+/// hold one physical problem, and a wrong claim under `requests` tells somebody
+/// that their problem is already booked when it is not. Missing a pair costs
+/// nothing but the warning nobody got, so this errs towards leaving pairs out.
+/// Add them as they turn up in real use. A type that gets its first entry under
+/// `requests` also starts costing an area search: see `CrossTypeLook`.
 ///
 /// The other half is derived and needs no curation: five descriptions are
 /// worded *identically* across two areas, and those are confusable by
@@ -197,20 +198,16 @@ enum CuratedClusters {
 
 extension Taxonomy {
 
-    /// How many other types one report may cost the portal a look under.
-    ///
-    /// This is a request budget against a municipal server, not a display limit,
-    /// which is why it lives here rather than in a view. One report resolves to
-    /// one `getGeoAttributes` call today; this caps the worst case at four.
-    public static let maxRelatedLookups = 3
-
     /// Other types that could hold the same physical problem as `type`.
     ///
-    /// Ordered `.collectedByRequest` first — those are the ones worth spending a
-    /// request on unasked — then `.sameProblem`, and within each by the order the
-    /// clusters declare, which is written most-confusable first. Capped at
-    /// `maxRelatedLookups`, because each entry is a request to the council's
-    /// server.
+    /// Ordered `.collectedByRequest` first — those are the ones worth a warning
+    /// unasked — then `.sameProblem`, and within each by the order the clusters
+    /// declare, which is written most-confusable first.
+    ///
+    /// Not capped. One area search answers about all of them, so an entry is no
+    /// longer a request. Only the fallback in `CrossTypeLook` still pays per
+    /// type, for `.collectedByRequest` alone, and `RelatedTypeTests` pins that
+    /// to four at most.
     ///
     /// Ids that are not in this taxonomy are dropped rather than trapped: a
     /// regenerated `taxonomy.json` that retires a type should cost a warning,
@@ -252,10 +249,7 @@ extension Taxonomy {
         // Partitioned rather than sorted: `sorted(by:)` is not guaranteed stable
         // in Swift, and declaration order inside each group is the whole of what
         // "most confusable first" means here.
-        let ranked =
-            resolved.filter { $0.relation == .collectedByRequest }
+        return resolved.filter { $0.relation == .collectedByRequest }
             + resolved.filter { $0.relation == .sameProblem }
-
-        return Array(ranked.prefix(Self.maxRelatedLookups))
     }
 }

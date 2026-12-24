@@ -425,7 +425,14 @@ struct ReviewView: View {
         let source =
             sameType == duplicates.count
             ? Text("Same type, within \(Int(Submitter.duplicateRadiusMetres)) m.")
-            : Text("\(model.providerName) also read the reports filed under related types.")
+            : Text("\(model.providerName) also read the reports filed under other types.")
+        // All of the report's own type, some past 50 m: neither sentence is true.
+        // For most types no other type was read at all.
+        if sameType != duplicates.count,
+            duplicates.allSatisfy({ $0.tipoId == model.prepared?.type.id })
+        {
+            return opening
+        }
         return opening + Text(verbatim: " ") + source
     }
 
