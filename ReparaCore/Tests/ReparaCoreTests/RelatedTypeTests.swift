@@ -146,23 +146,20 @@ struct RelatedTypeTests {
         #expect(taxonomy.related(to: graffiti).isEmpty)
     }
 
-    // MARK: The request budget
+    // MARK: What a type costs, and what comes first
 
-    /// Each related type is one more `getGeoAttributes` call at a municipal
-    /// server. The cap is the whole reason this is a curated list rather than
-    /// "everything in the area".
-    @Test("no type can cost more than the cap in extra requests")
-    func capIsHonoured() {
-        #expect(Taxonomy.maxRelatedLookups == 3)
+    /// The area search costs one request however many types are related. When it
+    /// cannot be used, each collection request type is a `getGeoAttributes` call
+    /// at a municipal server, so a longer list has to be a decision.
+    @Test("without the area search, no type costs more than four extra requests")
+    func fallbackIsBounded() {
         for type in taxonomy.types {
-            #expect(taxonomy.related(to: type).count <= Taxonomy.maxRelatedLookups)
+            #expect(taxonomy.related(to: type, matching: .collectedByRequest).count <= 4)
         }
     }
 
-    /// Under a cap, order decides what gets dropped. Collection requests are
-    /// what the app spends requests on unasked, so they must never be the ones
-    /// squeezed out by a merely-similar complaint type.
-    @Test("collection requests are never dropped in favour of similar complaints")
+    /// The type picker shows only the first few, so order decides which.
+    @Test("collection requests come before similar complaints")
     func requestsRankFirst() throws {
         for type in taxonomy.types {
             let related = taxonomy.related(to: type)
@@ -183,12 +180,12 @@ struct RelatedTypeTests {
         #expect(requests.allSatisfy { $0.relation == .collectedByRequest })
     }
 
-    /// The cap applies to what is asked for, not to what is thrown away first.
-    /// Filtering to collection requests must not return two because a
-    /// `.sameProblem` entry used up a slot.
-    @Test("filtering does not lose entries to the cap")
-    func filteringIsNotStarvedByTheCap() throws {
+    /// The paper and cardboard collection used to be the fourth of a list cut
+    /// off at three, so nobody was ever warned about one.
+    @Test("no collection request is left out")
+    func everyCollectionRequest() throws {
         let flyTipping = try #require(taxonomy.type(id: 97))
-        #expect(taxonomy.related(to: flyTipping, matching: .collectedByRequest).count == 3)
+        let requests = taxonomy.related(to: flyTipping, matching: .collectedByRequest)
+        #expect(requests.map(\.id) == [256, 257, 258, 259])
     }
 }

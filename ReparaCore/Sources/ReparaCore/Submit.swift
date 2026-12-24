@@ -299,7 +299,7 @@ public struct Submitter: Sendable {
         // **Reading it as cross-type duplicate detection is the mistake to
         // avoid.** It cannot be: the list only ever holds one type. Finding the
         // same problem filed under a different id needs another request, which
-        // is `Geo.nearBy(tipoIds:)` and lives above this layer.
+        // is `CrossTypeLook` and runs after this has answered.
         let duplicates = location.nearBy.filter {
             $0.tipoId == type.id && $0.distance <= Self.duplicateRadiusMetres && !$0.isResolved
         }

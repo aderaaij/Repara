@@ -141,6 +141,9 @@ private struct TypeList: View {
         }
     }
 
+    /// How many suggestions fit above the list without burying it.
+    private static let alsoLikelyLimit = 3
+
     /// The bundled sibling map, offered rather than applied.
     ///
     /// These are the types that could be holding the same physical problem — see
@@ -148,7 +151,7 @@ private struct TypeList: View {
     /// app, and nothing here spends a request on the council's server.
     @ViewBuilder private var alsoLikelySection: some View {
         if let selection, let chosen = selection.wrappedValue {
-            let related = taxonomy.related(to: chosen)
+            let related = taxonomy.related(to: chosen).prefix(Self.alsoLikelyLimit)
             if !related.isEmpty {
                 Section("Also likely here") {
                     ForEach(related) { candidate in

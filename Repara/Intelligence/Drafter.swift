@@ -336,7 +336,7 @@ struct Drafter {
     /// A second call rather than part of the draft, because the nearby reports
     /// do not exist yet when the draft is made: resolving them needs the
     /// occurrence type, and the type is what the draft produces. It costs the
-    /// council nothing — `prepare` has already fetched `nearBy` — and it only
+    /// council nothing — everything in `nearBy` was fetched already — and it only
     /// fires when there is something nearby to compare against, so most reports
     /// never make this call at all.
     ///
@@ -407,7 +407,7 @@ struct Drafter {
 
     /// A tier below the draft's, at the user's direction, on whichever
     /// provider is selected — see `ModelProviderID.defaultJudgeModel`. This is
-    /// a short text comparison of a few sentences against at most eight more —
+    /// a short text comparison of a few sentences against at most sixteen more —
     /// far narrower than picking one of 127 types from a photograph — and its
     /// wrong answers are the cheap kind to notice, because the reports it is
     /// comparing sit on screen next to its verdict.
@@ -457,7 +457,9 @@ struct Drafter {
         The list spans several report types, and some of them are requests rather than \
         complaints: a resident asking the council to come and collect something is how a mattress \
         legitimately ends up on a pavement. A request describing the same object is the same \
-        thing, so flag it.
+        thing, so flag it. Others will have nothing to do with the new report: a broken street \
+        lamp is not a hole in the pavement, however close the two are. Being close is not a \
+        reason to flag one.
 
         Getting this wrong costs something either way: a duplicate wastes a council worker's trip, \
         and a wrong flag talks somebody out of reporting a real problem. Flag a report when it \

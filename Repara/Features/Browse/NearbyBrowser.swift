@@ -18,8 +18,8 @@ import ReparaCore
 /// search answers about every type at once, so all of that is gone: the type is
 /// now a filter over results already in hand, and it costs nothing to change.
 ///
-/// The single-type call has not gone away — `Geo.nearBy` still backs duplicate
-/// detection, where the question really is about one type. Here it answers one
+/// The single-type call has not gone away: `getGeoAttributes` still resolves the
+/// address and brings the reports of that type along. Here it answers one
 /// thing the area search cannot: the closed reports of the type filtered to.
 /// See `closed`.
 @MainActor

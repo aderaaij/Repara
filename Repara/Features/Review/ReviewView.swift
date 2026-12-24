@@ -425,7 +425,7 @@ struct ReviewView: View {
         let source =
             sameType == duplicates.count
             ? Text("Same type, within \(Int(Submitter.duplicateRadiusMetres)) m.")
-            : Text("\(model.providerName) also read the reports filed under related types.")
+            : Text("\(model.providerName) also read the reports filed under other types.")
         return opening + Text(verbatim: " ") + source
     }
 

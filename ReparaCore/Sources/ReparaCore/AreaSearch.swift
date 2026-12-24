@@ -197,6 +197,20 @@ public enum AreaSearch {
     /// The Android client's default.
     public static let defaultRadiusMetres = 225
 
+    /// How far the duplicate check asks. Its warnings stop at
+    /// `Submitter.duplicateRadiusMetres`, 50 m. The rest is room for a pin that
+    /// moved up to 15 m since the answer was fetched, and for a server that may
+    /// measure a little differently. It is also about as far as
+    /// `getGeoAttributes` reaches.
+    public static let duplicateReachMetres = 100
+
+    /// The most rows one answer is known to have held, at 450 m.
+    ///
+    /// The API documents no limit and sends no total, so a cut-off answer would
+    /// look like a whole one. This shows that a limit, if there is one, is not
+    /// below 451: a shorter answer is whole, a longer or equal one may not be.
+    static let mostRowsSeen = 451
+
     /// Reports near a point, every category at once.
     ///
     /// - Parameters:
@@ -227,6 +241,45 @@ public enum AreaSearch {
         areaIds: [Int] = [],
         authToken: String
     ) async throws -> [AreaOccurrence] {
+        let sent = try await rows(
+            client, near: coordinate, radiusMetres: radiusMetres, areaIds: areaIds,
+            authToken: authToken)
+        return (sent ?? []).filter { !$0.isResolved }
+    }
+
+    /// Every open report around a point, or an error — never a guess.
+    ///
+    /// For the duplicate check, where a report missing from the answer is a
+    /// warning nobody gets. So this refuses what `occurrences` lets through as
+    /// an empty or shorter list: an answer with no list in it, one long enough
+    /// to have been cut off, and a row whose place or type cannot be read.
+    public static func wholeAnswer(
+        _ client: PortalClient,
+        session: AppSession,
+        near coordinate: LatLng
+    ) async throws -> [AreaOccurrence] {
+        let sent = try await session.withToken { token in
+            try await rows(
+                client, near: coordinate, radiusMetres: duplicateReachMetres, areaIds: [],
+                authToken: token)
+        }
+        guard let sent, sent.count < mostRowsSeen,
+            sent.allSatisfy({ $0.tipoId > 0 && $0.lat.isFinite && $0.lon.isFinite })
+        else {
+            throw PortalError.unexpectedShape(
+                "The area search's answer may not be whole", path: "/ocorrencias/ (app)")
+        }
+        return sent.filter { !$0.isResolved }
+    }
+
+    /// What the server sent. Nil when a successful answer had no list in it.
+    private static func rows(
+        _ client: PortalClient,
+        near coordinate: LatLng,
+        radiusMetres: Int,
+        areaIds: [Int],
+        authToken: String
+    ) async throws -> [AreaOccurrence]? {
         let filter = Filter(
             centerLat: coordinate.lat,
             centerLon: coordinate.lng,
@@ -259,7 +312,7 @@ public enum AreaSearch {
                 path: "/ocorrencias/ (app)")
         }
 
-        return (response.data?.ocos ?? []).filter { !$0.isResolved }
+        return response.data?.ocos
     }
 
     /// The same call, taking the token from `AppSession` and re-acquiring it

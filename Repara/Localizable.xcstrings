@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ also read the reports filed under related types.": {
+    "%@ also read the reports filed under other types.": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "O %@ leu também as ocorrências registadas em tipos relacionados."
+            "value": "O %@ leu também as ocorrências registadas noutros tipos."
           }
         }
       }

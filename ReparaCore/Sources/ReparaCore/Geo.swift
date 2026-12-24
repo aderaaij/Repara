@@ -118,9 +118,9 @@ public enum Geo {
     /// What the portal has around a point under **several** types.
     ///
     /// The server answers for one `ocoTipo` at a time, so this is one request
-    /// per type and there is no way to make it fewer. That is the entire cost of
-    /// cross-type duplicate detection, and why `Taxonomy.maxRelatedLookups`
-    /// caps the caller at three: see `Taxonomy.related(to:)`.
+    /// per type and there is no way to make it fewer. Duplicate detection
+    /// therefore looks across types with one `AreaSearch` and comes here only
+    /// when that cannot be used: see `CrossTypeLook`.
     ///
     /// Requests go **one at a time**, not concurrently. Three simultaneous
     /// connections to a municipal server to save a second of somebody's time is

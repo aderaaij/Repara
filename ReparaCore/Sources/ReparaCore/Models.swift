@@ -255,8 +255,9 @@ public struct NearByOccurrence: Decodable, Sendable, Hashable, Identifiable {
 
     /// The same report as the app API described it.
     ///
-    /// Browse reads the app API, which answers about every type at once;
-    /// duplicate detection reads `getGeoAttributes`, which answers about one.
+    /// Browse and `CrossTypeLook` read the app API, which answers about every
+    /// type at once; the same-type duplicate check reads `getGeoAttributes`,
+    /// which answers about one.
     /// Both are "a report near a point", and the map, the clustering, the rows
     /// and the sheet are written against this one shape — so the second API is
     /// converted here rather than duplicated through all of that.
